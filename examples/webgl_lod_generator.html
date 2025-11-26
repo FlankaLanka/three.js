@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>three.js webgl - LOD Generator</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<link type="text/css" rel="stylesheet" href="main.css">
+		<style>
+			body {
+				overflow: hidden;
+			}
+
+			#info {
+				position: absolute;
+				top: 0;
+				width: 100%;
+				padding: 10px;
+				text-align: center;
+				z-index: 100;
+			}
+
+			#panel {
+				position: absolute;
+				top: 60px;
+				right: 10px;
+				width: 320px;
+				background: rgba(0, 0, 0, 0.8);
+				border-radius: 8px;
+				padding: 16px;
+				color: #fff;
+				font-family: 'Segoe UI', Arial, sans-serif;
+				font-size: 13px;
+				z-index: 100;
+				max-height: calc(100vh - 80px);
+				overflow-y: auto;
+			}
+
+			#panel h3 {
+				margin: 0 0 12px 0;
+				font-size: 16px;
+				border-bottom: 1px solid #444;
+				padding-bottom: 8px;
+			}
+
+			#panel .section {
+				margin-bottom: 16px;
+			}
+
+			#panel .section-title {
+				font-weight: bold;
+				margin-bottom: 8px;
+				color: #aaa;
+				font-size: 11px;
+				text-transform: uppercase;
+			}
+
+			#panel label {
+				display: block;
+				margin: 8px 0 4px 0;
+			}
+
+			#panel input[type="range"] {
+				width: 100%;
+				margin: 4px 0;
+			}
+
+			#panel input[type="number"] {
+				width: 80px;
+				padding: 4px;
+				background: #333;
+				border: 1px solid #555;
+				color: #fff;
+				border-radius: 4px;
+			}
+
+			#panel button {
+				background: #4a90d9;
+				border: none;
+				color: #fff;
+				padding: 10px 16px;
+				border-radius: 4px;
+				cursor: pointer;
+				font-size: 13px;
+				margin: 4px 2px;
+				transition: background 0.2s;
+			}
+
+			#panel button:hover {
+				background: #5aa0e9;
+			}
+
+			#panel button:disabled {
+				background: #555;
+				cursor: not-allowed;
+			}
+
+			#panel button.secondary {
+				background: #555;
+			}
+
+			#panel button.secondary:hover {
+				background: #666;
+			}
+
+			#panel .lod-level {
+				background: rgba(255, 255, 255, 0.05);
+				padding: 10px;
+				border-radius: 4px;
+				margin-bottom: 8px;
+			}
+
+			#panel .lod-level-header {
+				display: flex;
+				justify-content: space-between;
+				align-items: center;
+				margin-bottom: 8px;
+			}
+
+			#panel .lod-level-title {
+				font-weight: bold;
+			}
+
+			#panel .stats {
+				font-size: 11px;
+				color: #888;
+			}
+
+			#panel .preview-buttons {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 4px;
+				margin-top: 8px;
+			}
+
+			#panel .preview-buttons button {
+				flex: 1;
+				min-width: 60px;
+				padding: 8px;
+			}
+
+			#panel .preview-buttons button.active {
+				background: #6ab04c;
+			}
+
+			#panel .current-lod-display {
+				background: rgba(106, 176, 76, 0.2);
+				border: 1px solid #6ab04c;
+				border-radius: 4px;
+				padding: 10px;
+				margin-top: 10px;
+				text-align: center;
+			}
+
+			#panel .current-lod-display .lod-label {
+				font-size: 11px;
+				color: #888;
+				text-transform: uppercase;
+				margin-bottom: 4px;
+			}
+
+			#panel .current-lod-display .lod-value {
+				font-size: 18px;
+				font-weight: bold;
+				color: #6ab04c;
+			}
+
+			#panel .current-lod-display .lod-details {
+				font-size: 11px;
+				color: #aaa;
+				margin-top: 4px;
+			}
+
+			#panel .progress {
+				height: 4px;
+				background: #333;
+				border-radius: 2px;
+				margin-top: 8px;
+				overflow: hidden;
+			}
+
+			#panel .progress-bar {
+				height: 100%;
+				background: #4a90d9;
+				width: 0;
+				transition: width 0.3s;
+			}
+
+			#dropzone {
+				position: fixed;
+				top: 0;
+				left: 0;
+				width: 100%;
+				height: 100%;
+				background: rgba(74, 144, 217, 0.3);
+				display: none;
+				align-items: center;
+				justify-content: center;
+				z-index: 1000;
+				pointer-events: none;
+			}
+
+			#dropzone.active {
+				display: flex;
+			}
+
+			#dropzone-text {
+				background: rgba(0, 0, 0, 0.8);
+				color: #fff;
+				padding: 40px 60px;
+				border-radius: 12px;
+				font-size: 24px;
+			}
+
+			.checkbox-row {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				margin: 8px 0;
+			}
+
+			.checkbox-row input[type="checkbox"] {
+				width: 16px;
+				height: 16px;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="info">
+			<a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> - LOD Generator
+			<br>Drag and drop a 3D model or use the controls to generate Level of Detail meshes
+		</div>
+
+		<div id="panel">
+			<h3>🎚️ LOD Generator</h3>
+
+			<div class="section">
+				<div class="section-title">Load Model</div>
+				<button id="loadBtn">📂 Load Model</button>
+				<button id="loadSampleBtn" class="secondary">Load Sample</button>
+				<input type="file" id="fileInput" accept=".glb,.gltf,.obj,.fbx" style="display: none;">
+			</div>
+
+			<div class="section">
+				<div class="section-title">Model Info</div>
+				<div id="modelInfo" class="stats">No model loaded</div>
+			</div>
+
+			<div class="section">
+				<div class="section-title">LOD Levels</div>
+				<div id="lodLevels"></div>
+				<button id="addLevelBtn" class="secondary">+ Add Level</button>
+			</div>
+
+			<div class="section">
+				<div class="section-title">Options</div>
+				<div class="checkbox-row">
+					<input type="checkbox" id="preserveBoundary" checked>
+					<label for="preserveBoundary">Preserve Boundaries</label>
+				</div>
+				<div class="checkbox-row">
+					<input type="checkbox" id="preserveUV" checked>
+					<label for="preserveUV">Preserve UV Seams</label>
+				</div>
+				<div class="checkbox-row">
+					<input type="checkbox" id="showWireframe">
+					<label for="showWireframe">Show Wireframe</label>
+				</div>
+			</div>
+
+			<div class="section">
+				<div class="section-title">Preview</div>
+				<div class="preview-buttons" id="previewButtons">
+					<button data-level="auto" class="active">Auto</button>
+				</div>
+				<div class="current-lod-display" id="currentLodDisplay" style="display: none;">
+					<div class="lod-label">Currently Rendering</div>
+					<div class="lod-value" id="currentLodValue">LOD 0</div>
+					<div class="lod-details" id="currentLodDetails">Distance: 0.00 | Triangles: -</div>
+				</div>
+			</div>
+
+			<div class="section">
+				<button id="generateBtn" disabled>⚡ Generate LODs</button>
+				<button id="exportBtn" class="secondary" disabled>💾 Export ZIP</button>
+				<div class="progress">
+					<div class="progress-bar" id="progressBar"></div>
+				</div>
+			</div>
+
+			<div class="section">
+				<div class="section-title">Statistics</div>
+				<div id="stats" class="stats">Generate LODs to see statistics</div>
+			</div>
+		</div>
+
+		<div id="dropzone">
+			<div id="dropzone-text">Drop 3D model here</div>
+		</div>
+
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "../build/three.module.js",
+					"three/addons/": "./jsm/"
+				}
+			}
+		</script>
+
+		<script type="module">
+
+			import * as THREE from 'three';
+
+			import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+			import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+			import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+			import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+			import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+
+			import { LODGenerator } from 'three/addons/lod/LODGenerator.js';
+			import { LODDistanceCalculator } from 'three/addons/lod/LODDistanceCalculator.js';
+			import { GLTFLODExtension } from 'three/addons/exporters/GLTFLODExtension.js';
+
+			let renderer, scene, camera, controls;
+			let currentMesh = null;
+			let currentLOD = null;
+			let generator = null;
+			let distanceCalculator = null;
+			let previewLevel = 'auto';
+			let originalMaterial = null;
+			let wireframeMaterial = null;
+			let lastActiveLOD = -1;
+
+			// LOD level configuration
+			let lodLevels = [
+				{ ratio: 1.0, distance: 0 },
+				{ ratio: 0.5, distance: 50 },
+				{ ratio: 0.25, distance: 100 }
+			];
+
+			// DOM elements
+			const panel = document.getElementById( 'panel' );
+			const lodLevelsContainer = document.getElementById( 'lodLevels' );
+			const previewButtons = document.getElementById( 'previewButtons' );
+			const generateBtn = document.getElementById( 'generateBtn' );
+			const exportBtn = document.getElementById( 'exportBtn' );
+			const loadBtn = document.getElementById( 'loadBtn' );
+			const loadSampleBtn = document.getElementById( 'loadSampleBtn' );
+			const fileInput = document.getElementById( 'fileInput' );
+			const addLevelBtn = document.getElementById( 'addLevelBtn' );
+			const modelInfo = document.getElementById( 'modelInfo' );
+			const statsDiv = document.getElementById( 'stats' );
+			const progressBar = document.getElementById( 'progressBar' );
+			const dropzone = document.getElementById( 'dropzone' );
+			const preserveBoundaryCheckbox = document.getElementById( 'preserveBoundary' );
+			const preserveUVCheckbox = document.getElementById( 'preserveUV' );
+			const showWireframeCheckbox = document.getElementById( 'showWireframe' );
+
+			init();
+
+			function init() {
+
+				// Setup renderer
+				renderer = new THREE.WebGLRenderer( { antialias: true } );
+				renderer.setPixelRatio( window.devicePixelRatio );
+				renderer.setSize( window.innerWidth, window.innerHeight );
+				renderer.setAnimationLoop( animate );
+				renderer.toneMapping = THREE.ACESFilmicToneMapping;
+				document.body.appendChild( renderer.domElement );
+
+				// Setup scene
+				scene = new THREE.Scene();
+				scene.background = new THREE.Color( 0x222233 );
+
+				// Add gradient background
+				const canvas = document.createElement( 'canvas' );
+				canvas.width = 2;
+				canvas.height = 512;
+				const ctx = canvas.getContext( '2d' );
+				const gradient = ctx.createLinearGradient( 0, 0, 0, 512 );
+				gradient.addColorStop( 0, '#1a1a2e' );
+				gradient.addColorStop( 1, '#16213e' );
+				ctx.fillStyle = gradient;
+				ctx.fillRect( 0, 0, 2, 512 );
+				const bgTexture = new THREE.CanvasTexture( canvas );
+				scene.background = bgTexture;
+
+				// Setup camera
+				camera = new THREE.PerspectiveCamera( 50, window.innerWidth / window.innerHeight, 0.1, 1000 );
+				camera.position.set( 0, 1, 5 );
+
+				// Setup controls
+				controls = new OrbitControls( camera, renderer.domElement );
+				controls.enableDamping = true;
+				controls.dampingFactor = 0.05;
+
+				// Setup lighting
+				const ambientLight = new THREE.AmbientLight( 0xffffff, 0.4 );
+				scene.add( ambientLight );
+
+				const dirLight = new THREE.DirectionalLight( 0xffffff, 1.0 );
+				dirLight.position.set( 5, 10, 7.5 );
+				scene.add( dirLight );
+
+				const dirLight2 = new THREE.DirectionalLight( 0x4488ff, 0.3 );
+				dirLight2.position.set( - 5, - 2, - 5 );
+				scene.add( dirLight2 );
+
+				// Add grid
+				const gridHelper = new THREE.GridHelper( 10, 20, 0x444444, 0x333333 );
+				scene.add( gridHelper );
+
+				// Initialize generator
+				generator = new LODGenerator();
+				distanceCalculator = new LODDistanceCalculator( camera );
+
+				// Create wireframe material
+				wireframeMaterial = new THREE.MeshBasicMaterial( {
+					color: 0x00ff00,
+					wireframe: true,
+					transparent: true,
+					opacity: 0.3
+				} );
+
+				// Setup event listeners
+				setupEventListeners();
+				renderLODLevels();
+
+				window.addEventListener( 'resize', onWindowResize );
+
+			}
+
+			function setupEventListeners() {
+
+				// File loading
+				loadBtn.addEventListener( 'click', () => fileInput.click() );
+				fileInput.addEventListener( 'change', handleFileSelect );
+				loadSampleBtn.addEventListener( 'click', loadSampleModel );
+
+				// Drag and drop
+				document.addEventListener( 'dragover', handleDragOver );
+				document.addEventListener( 'dragleave', handleDragLeave );
+				document.addEventListener( 'drop', handleDrop );
+
+				// LOD controls
+				addLevelBtn.addEventListener( 'click', addLODLevel );
+				generateBtn.addEventListener( 'click', generateLODs );
+				exportBtn.addEventListener( 'click', exportGLTF );
+
+				// Options
+				showWireframeCheckbox.addEventListener( 'change', updateWireframe );
+
+			}
+
+			function handleDragOver( event ) {
+
+				event.preventDefault();
+				dropzone.classList.add( 'active' );
+
+			}
+
+			function handleDragLeave( event ) {
+
+				event.preventDefault();
+				dropzone.classList.remove( 'active' );
+
+			}
+
+			function handleDrop( event ) {
+
+				event.preventDefault();
+				dropzone.classList.remove( 'active' );
+
+				const files = event.dataTransfer.files;
+				if ( files.length > 0 ) {
+
+					loadFile( files[ 0 ] );
+
+				}
+
+			}
+
+			function handleFileSelect( event ) {
+
+				const files = event.target.files;
+				if ( files.length > 0 ) {
+
+					loadFile( files[ 0 ] );
+
+				}
+
+			}
+
+			function loadFile( file ) {
+
+				const extension = file.name.split( '.' ).pop().toLowerCase();
+				const url = URL.createObjectURL( file );
+
+				switch ( extension ) {
+
+					case 'glb':
+					case 'gltf':
+						loadGLTF( url );
+						break;
+					case 'obj':
+						loadOBJ( url );
+						break;
+					case 'fbx':
+						loadFBX( url );
+						break;
+					default:
+						alert( 'Unsupported file format: ' + extension );
+
+				}
+
+			}
+
+			function loadGLTF( url ) {
+
+				const loader = new GLTFLoader();
+
+				const dracoLoader = new DRACOLoader();
+				dracoLoader.setDecoderPath( 'jsm/libs/draco/' );
+				loader.setDRACOLoader( dracoLoader );
+
+				loader.load( url, ( gltf ) => {
+
+					processLoadedModel( gltf.scene );
+
+				}, undefined, ( error ) => {
+
+					console.error( 'Error loading GLTF:', error );
+					alert( 'Failed to load model' );
+
+				} );
+
+			}
+
+			function loadOBJ( url ) {
+
+				const loader = new OBJLoader();
+				loader.load( url, ( obj ) => {
+
+					processLoadedModel( obj );
+
+				}, undefined, ( error ) => {
+
+					console.error( 'Error loading OBJ:', error );
+					alert( 'Failed to load model' );
+
+				} );
+
+			}
+
+			function loadFBX( url ) {
+
+				const loader = new FBXLoader();
+				loader.load( url, ( fbx ) => {
+
+					processLoadedModel( fbx );
+
+				}, undefined, ( error ) => {
+
+					console.error( 'Error loading FBX:', error );
+					alert( 'Failed to load model' );
+
+				} );
+
+			}
+
+			function loadSampleModel() {
+
+				const loader = new GLTFLoader();
+				const dracoLoader = new DRACOLoader();
+				dracoLoader.setDecoderPath( 'jsm/libs/draco/' );
+				loader.setDRACOLoader( dracoLoader );
+
+				loader.load( 'models/gltf/LeePerrySmith/LeePerrySmith.glb', ( gltf ) => {
+
+					processLoadedModel( gltf.scene );
+
+				}, undefined, ( error ) => {
+
+					console.error( 'Error loading sample model:', error );
+
+				} );
+
+			}
+
+			function processLoadedModel( object ) {
+
+				// Clear previous model
+				if ( currentMesh ) {
+
+					scene.remove( currentMesh );
+					currentMesh = null;
+
+				}
+
+				if ( currentLOD ) {
+
+					scene.remove( currentLOD );
+					LODGenerator.disposeLOD( currentLOD );
+					currentLOD = null;
+
+				}
+
+				// Hide the current LOD display until LODs are generated
+				document.getElementById( 'currentLodDisplay' ).style.display = 'none';
+				lastActiveLOD = -1;
+
+				// Find the first mesh in the loaded object
+				let mesh = null;
+				object.traverse( ( child ) => {
+
+					if ( child.isMesh && ! mesh ) {
+
+						mesh = child;
+
+					}
+
+				} );
+
+				if ( ! mesh ) {
+
+					alert( 'No mesh found in the loaded model' );
+					return;
+
+				}
+
+				// Clone the mesh for our use
+				currentMesh = mesh.clone();
+				originalMaterial = currentMesh.material;
+
+				// Center and scale the mesh
+				const box = new THREE.Box3().setFromObject( currentMesh );
+				const center = box.getCenter( new THREE.Vector3() );
+				const size = box.getSize( new THREE.Vector3() );
+				const maxDim = Math.max( size.x, size.y, size.z );
+				const scale = 2 / maxDim;
+
+				currentMesh.position.sub( center );
+				currentMesh.scale.multiplyScalar( scale );
+				currentMesh.position.y += size.y * scale / 2;
+
+				scene.add( currentMesh );
+
+				// Update UI
+				updateModelInfo();
+				generateBtn.disabled = false;
+				exportBtn.disabled = true;
+
+				// Reset camera
+				controls.reset();
+				camera.position.set( 0, 1, 5 );
+
+			}
+
+			function updateModelInfo() {
+
+				if ( ! currentMesh || ! currentMesh.geometry ) {
+
+					modelInfo.textContent = 'No model loaded';
+					return;
+
+				}
+
+				const geometry = currentMesh.geometry;
+				const vertices = geometry.getAttribute( 'position' ).count;
+				const triangles = geometry.index
+					? geometry.index.count / 3
+					: vertices / 3;
+
+				modelInfo.innerHTML = `
+					Vertices: <strong>${vertices.toLocaleString()}</strong><br>
+					Triangles: <strong>${Math.floor( triangles ).toLocaleString()}</strong>
+				`;
+
+			}
+
+			function renderLODLevels() {
+
+				lodLevelsContainer.innerHTML = '';
+				previewButtons.innerHTML = '<button data-level="auto" class="' + ( previewLevel === 'auto' ? 'active' : '' ) + '">Auto</button>';
+
+				lodLevels.forEach( ( level, index ) => {
+
+					const levelDiv = document.createElement( 'div' );
+					levelDiv.className = 'lod-level';
+
+					const isOriginal = level.ratio >= 1.0;
+
+					levelDiv.innerHTML = `
+						<div class="lod-level-header">
+							<span class="lod-level-title">LOD ${index}</span>
+							${index > 0 ? '<button class="secondary" onclick="removeLODLevel(' + index + ')" style="padding: 4px 8px; font-size: 11px;">×</button>' : ''}
+						</div>
+						${isOriginal ? '<div class="stats">Original (100%)</div>' : `
+							<label>Reduction: <strong>${Math.round( level.ratio * 100 )}%</strong></label>
+							<input type="range" min="0.01" max="0.99" step="0.01" value="${level.ratio}"
+								onchange="updateLODRatio(${index}, this.value)">
+						`}
+						<label>Distance: 
+							<input type="number" min="0" value="${level.distance}" style="width: 60px;"
+								onchange="updateLODDistance(${index}, this.value)">
+						</label>
+						<div class="stats" id="levelStats${index}">~${currentMesh ? Math.floor( getTriangleCount() * level.ratio ).toLocaleString() : '?'} triangles</div>
+					`;
+
+					lodLevelsContainer.appendChild( levelDiv );
+
+					// Add preview button
+					const previewBtn = document.createElement( 'button' );
+					previewBtn.dataset.level = index;
+					previewBtn.textContent = `LOD${index}`;
+					previewBtn.className = previewLevel === index ? 'active' : '';
+					previewBtn.addEventListener( 'click', () => setPreviewLevel( index ) );
+					previewButtons.appendChild( previewBtn );
+
+				} );
+
+				// Add click handler for auto button
+				previewButtons.querySelector( '[data-level="auto"]' ).addEventListener( 'click', () => setPreviewLevel( 'auto' ) );
+
+			}
+
+			function getTriangleCount() {
+
+				if ( ! currentMesh || ! currentMesh.geometry ) return 0;
+				const geometry = currentMesh.geometry;
+				return geometry.index
+					? geometry.index.count / 3
+					: geometry.getAttribute( 'position' ).count / 3;
+
+			}
+
+			// Global functions for inline handlers
+			window.updateLODRatio = function( index, value ) {
+
+				lodLevels[ index ].ratio = parseFloat( value );
+				renderLODLevels();
+
+			};
+
+			window.updateLODDistance = function( index, value ) {
+
+				const newDistance = parseFloat( value );
+				lodLevels[ index ].distance = newDistance;
+
+				// Also update the actual LOD object if it exists
+				if ( currentLOD && currentLOD.levels[ index ] ) {
+
+					currentLOD.levels[ index ].distance = newDistance;
+
+				}
+
+			};
+
+			window.removeLODLevel = function( index ) {
+
+				if ( lodLevels.length > 2 ) {
+
+					lodLevels.splice( index, 1 );
+					renderLODLevels();
+
+				}
+
+			};
+
+			function addLODLevel() {
+
+				const lastLevel = lodLevels[ lodLevels.length - 1 ];
+				lodLevels.push( {
+					ratio: lastLevel.ratio * 0.5,
+					distance: lastLevel.distance + 50
+				} );
+				renderLODLevels();
+
+			}
+
+			function setPreviewLevel( level ) {
+
+				previewLevel = level;
+				lastActiveLOD = -1; // Reset to force display update
+
+				// Update button states
+				previewButtons.querySelectorAll( 'button' ).forEach( btn => {
+
+					const btnLevel = btn.dataset.level === 'auto' ? 'auto' : parseInt( btn.dataset.level );
+					btn.className = btnLevel === level ? 'active' : '';
+
+				} );
+
+				// Update visibility
+				if ( currentLOD ) {
+
+					if ( level === 'auto' ) {
+
+						currentLOD.autoUpdate = true;
+						// Force an immediate update
+						currentLOD.update( camera );
+
+					} else {
+
+						currentLOD.autoUpdate = false;
+						// Manually set visibility
+						currentLOD.levels.forEach( ( l, i ) => {
+
+							l.object.visible = ( i === level );
+
+						} );
+
+					}
+
+				}
+
+			}
+
+			function updateWireframe() {
+
+				const showWireframe = showWireframeCheckbox.checked;
+
+				if ( currentLOD ) {
+
+					currentLOD.traverse( ( child ) => {
+
+						if ( child.isMesh ) {
+
+							if ( showWireframe ) {
+
+								child.material = wireframeMaterial;
+
+							} else {
+
+								child.material = originalMaterial;
+
+							}
+
+						}
+
+					} );
+
+				} else if ( currentMesh ) {
+
+					currentMesh.material = showWireframe ? wireframeMaterial : originalMaterial;
+
+				}
+
+			}
+
+			function generateLODs() {
+
+				if ( ! currentMesh ) return;
+
+				generateBtn.disabled = true;
+				progressBar.style.width = '0%';
+
+				// Remove current mesh from scene
+				scene.remove( currentMesh );
+
+				if ( currentLOD ) {
+
+					scene.remove( currentLOD );
+					LODGenerator.disposeLOD( currentLOD );
+
+				}
+
+				const startTime = performance.now();
+
+				try {
+
+					// Generate LOD
+					currentLOD = generator.generate( currentMesh, {
+						levels: lodLevels,
+						hysteresis: 0.05,
+						preserveBoundary: preserveBoundaryCheckbox.checked,
+						preserveUVSeams: preserveUVCheckbox.checked,
+						onProgress: ( level, progress ) => {
+
+							const overallProgress = ( level + progress ) / lodLevels.length;
+							progressBar.style.width = ( overallProgress * 100 ) + '%';
+
+						}
+					} );
+
+					// Auto-calculate distances based on camera
+					distanceCalculator.autoAssign( currentLOD, { preset: 'balanced' } );
+
+					scene.add( currentLOD );
+
+					// Update statistics
+					const endTime = performance.now();
+					updateStats( endTime - startTime );
+
+					exportBtn.disabled = false;
+					progressBar.style.width = '100%';
+
+					// Update level displays with actual triangle counts
+					currentLOD.levels.forEach( ( level, i ) => {
+
+						const statsEl = document.getElementById( 'levelStats' + i );
+						if ( statsEl && level.object.geometry ) {
+
+							const tris = level.object.geometry.index
+								? level.object.geometry.index.count / 3
+								: level.object.geometry.getAttribute( 'position' ).count / 3;
+							statsEl.textContent = `${Math.floor( tris ).toLocaleString()} triangles`;
+
+						}
+
+					} );
+
+					// Apply wireframe if enabled
+					updateWireframe();
+
+				} catch ( error ) {
+
+					console.error( 'LOD generation failed:', error );
+					alert( 'LOD generation failed: ' + error.message );
+					scene.add( currentMesh );
+
+				}
+
+				generateBtn.disabled = false;
+
+			}
+
+			function updateStats( timeTaken ) {
+
+				if ( ! currentLOD ) return;
+
+				let html = `Generation time: <strong>${timeTaken.toFixed( 0 )}ms</strong><br><br>`;
+
+				currentLOD.levels.forEach( ( level, i ) => {
+
+					if ( level.object.geometry ) {
+
+						const geo = level.object.geometry;
+						const tris = geo.index ? geo.index.count / 3 : geo.getAttribute( 'position' ).count / 3;
+						const verts = geo.getAttribute( 'position' ).count;
+
+						html += `<strong>LOD${i}:</strong> ${Math.floor( tris ).toLocaleString()} tris, ${verts.toLocaleString()} verts<br>`;
+
+					}
+
+				} );
+
+				statsDiv.innerHTML = html;
+
+			}
+
+			async function exportGLTF() {
+
+				if ( ! currentLOD ) return;
+
+				const exportBtn = document.getElementById( 'exportBtn' );
+				exportBtn.disabled = true;
+				exportBtn.textContent = '📦 Exporting...';
+
+				try {
+
+					const zip = new JSZip();
+					const exporter = new GLTFExporter();
+					const modelName = currentMesh?.name || 'model';
+
+					// Export each LOD level as a separate file
+					const exportPromises = currentLOD.levels.map( ( level, index ) => {
+
+						return new Promise( ( resolve, reject ) => {
+
+							const mesh = level.object;
+
+							if ( ! mesh || ! mesh.geometry ) {
+
+								resolve( null );
+								return;
+
+							}
+
+							// Create a standalone mesh for export
+							const exportMesh = new THREE.Mesh(
+								mesh.geometry.clone(),
+								mesh.material
+							);
+							exportMesh.name = `${modelName}_LOD${index}`;
+
+							exporter.parse(
+								exportMesh,
+								( gltf ) => {
+
+									resolve( {
+										name: `${modelName}_LOD${index}.glb`,
+										data: gltf,
+										level: index,
+										distance: level.distance,
+										triangles: mesh.geometry.index
+											? mesh.geometry.index.count / 3
+											: mesh.geometry.getAttribute( 'position' ).count / 3
+									} );
+
+								},
+								( error ) => {
+
+									console.error( `Failed to export LOD${index}:`, error );
+									resolve( null );
+
+								},
+								{ binary: true }
+							);
+
+						} );
+
+					} );
+
+					const results = await Promise.all( exportPromises );
+
+					// Add each GLB file to the zip
+					results.forEach( result => {
+
+						if ( result ) {
+
+							zip.file( result.name, result.data );
+
+						}
+
+					} );
+
+					// Create a manifest/info file
+					const manifest = {
+						name: modelName,
+						exportDate: new Date().toISOString(),
+						lodLevels: results.filter( r => r ).map( r => ( {
+							file: r.name,
+							level: r.level,
+							distance: r.distance,
+							triangles: Math.floor( r.triangles )
+						} ) )
+					};
+
+					zip.file( 'lod_manifest.json', JSON.stringify( manifest, null, 2 ) );
+
+					// Generate and download the zip file
+					const zipBlob = await zip.generateAsync( { type: 'blob' } );
+					const url = URL.createObjectURL( zipBlob );
+
+					const link = document.createElement( 'a' );
+					link.href = url;
+					link.download = `${modelName}_LODs.zip`;
+					link.click();
+
+					URL.revokeObjectURL( url );
+
+				} catch ( error ) {
+
+					console.error( 'Export failed:', error );
+					alert( 'Export failed: ' + error.message );
+
+				}
+
+				exportBtn.disabled = false;
+				exportBtn.textContent = '💾 Export ZIP';
+
+			}
+
+			function onWindowResize() {
+
+				camera.aspect = window.innerWidth / window.innerHeight;
+				camera.updateProjectionMatrix();
+				renderer.setSize( window.innerWidth, window.innerHeight );
+
+			}
+
+			function animate() {
+
+				controls.update();
+
+				// Update LOD if in auto mode
+				if ( currentLOD && previewLevel === 'auto' ) {
+
+					currentLOD.update( camera );
+
+				}
+
+				// Update current LOD display
+				updateCurrentLODDisplay();
+
+				renderer.render( scene, camera );
+
+			}
+
+			function updateCurrentLODDisplay() {
+
+				const displayEl = document.getElementById( 'currentLodDisplay' );
+				const valueEl = document.getElementById( 'currentLodValue' );
+				const detailsEl = document.getElementById( 'currentLodDetails' );
+
+				if ( ! currentLOD ) {
+
+					displayEl.style.display = 'none';
+					return;
+
+				}
+
+				displayEl.style.display = 'block';
+
+				// Calculate distance from camera to LOD object
+				const lodPosition = new THREE.Vector3();
+				currentLOD.getWorldPosition( lodPosition );
+				const cameraPosition = new THREE.Vector3();
+				camera.getWorldPosition( cameraPosition );
+				const distance = cameraPosition.distanceTo( lodPosition );
+
+				// Find which LOD level is currently visible
+				let activeLODIndex = 0;
+				let activeLODTriangles = 0;
+
+				if ( previewLevel === 'auto' ) {
+
+					// Find the visible level
+					for ( let i = 0; i < currentLOD.levels.length; i ++ ) {
+
+						if ( currentLOD.levels[ i ].object.visible ) {
+
+							activeLODIndex = i;
+
+							const geo = currentLOD.levels[ i ].object.geometry;
+							if ( geo ) {
+
+								activeLODTriangles = geo.index
+									? geo.index.count / 3
+									: geo.getAttribute( 'position' ).count / 3;
+
+							}
+
+							break;
+
+						}
+
+					}
+
+				} else {
+
+					// Manual preview mode
+					activeLODIndex = previewLevel;
+					const geo = currentLOD.levels[ previewLevel ]?.object?.geometry;
+
+					if ( geo ) {
+
+						activeLODTriangles = geo.index
+							? geo.index.count / 3
+							: geo.getAttribute( 'position' ).count / 3;
+
+					}
+
+				}
+
+				// Update display
+				valueEl.textContent = `LOD ${activeLODIndex}`;
+
+				const distanceThreshold = currentLOD.levels[ activeLODIndex ]?.distance ?? 0;
+				const nextThreshold = currentLOD.levels[ activeLODIndex + 1 ]?.distance ?? '∞';
+
+				detailsEl.innerHTML = `
+					Camera Distance: <strong>${distance.toFixed( 1 )}</strong> | 
+					Triangles: <strong>${Math.floor( activeLODTriangles ).toLocaleString()}</strong><br>
+					<span style="font-size: 10px; color: #666;">
+						Active range: ${distanceThreshold} - ${nextThreshold}
+					</span>
+				`;
+
+				// Highlight the active LOD button
+				if ( lastActiveLOD !== activeLODIndex ) {
+
+					lastActiveLOD = activeLODIndex;
+					highlightActiveLODButton( activeLODIndex );
+
+				}
+
+			}
+
+			function highlightActiveLODButton( index ) {
+
+				// Update LOD level cards to show which is active
+				const levelCards = document.querySelectorAll( '.lod-level' );
+
+				levelCards.forEach( ( card, i ) => {
+
+					if ( i === index ) {
+
+						card.style.borderLeft = '3px solid #6ab04c';
+
+					} else {
+
+						card.style.borderLeft = 'none';
+
+					}
+
+				} );
+
+			}
+
+		</script>
+
+	</body>
+</html>
+
